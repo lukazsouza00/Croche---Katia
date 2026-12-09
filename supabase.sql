@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Controle de Crochê — estrutura do banco (cole tudo no SQL Editor do
 -- Supabase e clique em "Run"). Pode rodar uma única vez.
+-- Depois rode também o supabase-v2-carrinho.sql.
 -- =====================================================================
 
 -- ---------- Tabelas ----------

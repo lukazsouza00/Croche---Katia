@@ -4,9 +4,9 @@ Página web com 3 telas, mais uma vitrine pública:
 
 | Página | Quem usa | O que faz |
 |---|---|---|
-| **Cadastrar** | Mãe | Foto + legenda + preço + quantidade → vai pro estoque |
-| **Estoque** | Vendedora | Escolhe a peça, informa quem comprou, quantas e em quantas vezes |
-| **Financeiro** | As duas | Parcelas do mês por data, atrasadas, botão "Confirmar pagamento", lembrete no WhatsApp |
+| **Cadastrar** | Katia (dona) | Foto + legenda + preço + quantidade → vai pro estoque |
+| **Estoque / Carrinho** | Katia e Liliane | Toca nas peças para pôr no carrinho; no fim informa a cliente, o parcelamento e finaliza |
+| **Financeiro** | Katia (dona) | Parcelas do mês, atrasadas, "Confirmar pagamento", lembrete no WhatsApp, cancelar venda e **limite de parcelas da vendedora** |
 | **vitrine.html** | Clientes (público) | Mostra as peças em estoque com botão "Quero esta" no WhatsApp |
 
 Custo: **R$ 0**. Vercel (hospedagem) e Supabase (banco + fotos + login), ambos no plano gratuito.
@@ -17,7 +17,9 @@ Custo: **R$ 0**. Vercel (hospedagem) e Supabase (banco + fotos + login), ambos n
 
 ### 1. Banco de dados (Supabase)
 1. Crie uma conta em **supabase.com** e clique em **New project**. Escolha a região **South America (São Paulo)**.
-2. No menu da esquerda, abra **SQL Editor**, cole todo o conteúdo do arquivo `supabase.sql` e clique em **Run**.
+2. No menu da esquerda, abra **SQL Editor** e rode, nesta ordem (cole o conteúdo e clique em **Run**):
+   1. `supabase.sql`
+   2. `supabase-v2-carrinho.sql` (carrinho, papéis e limite de parcelas)
 3. Vá em **Authentication → Users → Add user → Create new user** e crie um usuário para sua mãe e outro para a vendedora (e-mail + senha, com "Auto Confirm User" marcado).
 4. **Importante:** em **Authentication → Sign In / Providers**, desligue **"Allow new users to sign up"**. Assim ninguém consegue criar conta sozinho.
 5. Em **Project Settings → API Keys** (e **Data API** para a URL), copie a **Project URL** e a chave **anon** (ou **publishable**).
@@ -41,6 +43,16 @@ Abrir o `index.html` com duplo clique não funciona, porque o navegador bloqueia
 Abra o endereço no celular e use **"Adicionar à tela inicial"**. A página passa a abrir como um aplicativo.
 
 ---
+
+## Quem pode o quê
+A equipe fica na tabela `equipe` (criada pelo `supabase-v2-carrinho.sql`): `katia@croche.app` é **dona** e `liliane@croche.app` é **vendedora**.
+- **Dona:** tudo. Parcela em até 12x.
+- **Vendedora:** só vê o estoque e vende pelo carrinho, parcelando até o limite que a dona escolhe no Financeiro. Não cadastra peças, não vê o financeiro e não cancela vendas (o banco bloqueia, não só a tela).
+
+Para incluir outra vendedora: crie o usuário no Supabase (ex.: `maria@croche.app`) e rode no SQL Editor:
+```sql
+insert into equipe (email, nome, papel) values ('maria@croche.app', 'Maria', 'vendedora');
+```
 
 ## Bom saber
 - **Supabase pausa projetos gratuitos parados por cerca de 7 dias.** Se isso acontecer, é só entrar no painel e clicar em *Restore*; nenhum dado se perde. Com uso semanal, isso não acontece.

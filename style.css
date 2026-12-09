@@ -279,9 +279,72 @@ dialog .sub { margin: 0 0 16px; color: var(--suave); }
 .vitrine-topo p { margin: 6px auto 0; max-width: 460px; opacity: .92; }
 .vitrine-topo::after { bottom: 10px; }
 
+/* ---------------------------------------------------------------- carrinho */
+.topo-dir { display: flex; align-items: center; gap: 10px; flex: none; }
+.quem { font-size: .88rem; font-weight: 700; opacity: .92; }
+@media (max-width: 380px) { .quem { display: none; } }
+
+.peca.escolhida { border-color: var(--cor); box-shadow: 0 0 0 2px var(--cor), var(--sombra); }
+.no-carrinho {
+  position: absolute; right: 8px; top: 8px;
+  background: var(--cor); color: #fff; padding: 3px 10px; border-radius: 999px;
+  font-weight: 800; font-size: .85rem; box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+
+.barra-carrinho {
+  position: fixed; z-index: 15; left: 50%; transform: translateX(-50%);
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: min(560px, calc(100% - 24px));
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px 10px 10px; border: 0; border-radius: 18px;
+  background: var(--texto); color: #fff; font: inherit; text-align: left; cursor: pointer;
+  box-shadow: 0 10px 30px rgba(40, 20, 10, .35);
+  animation: sobe .25s ease-out;
+}
+.barra-carrinho[hidden] { display: none; }
+body:has(nav:not([hidden])) .barra-carrinho { bottom: calc(86px + env(safe-area-inset-bottom)); }
+@media (min-width: 760px) { body:has(nav:not([hidden])) .barra-carrinho { bottom: 20px; } }
+body:has(.barra-carrinho:not([hidden])) main { padding-bottom: 190px; }
+.barra-carrinho .sacola { position: relative; font-size: 1.5rem; background: rgba(255,255,255,.12); border-radius: 12px; padding: 6px 10px; }
+.barra-carrinho .sacola b {
+  position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; padding: 0 6px;
+  display: grid; place-items: center; border-radius: 999px;
+  background: var(--cor); font-size: .78rem;
+}
+.barra-carrinho .txt { flex: 1; display: flex; flex-direction: column; font-size: .85rem; opacity: .9; line-height: 1.2; }
+.barra-carrinho .txt strong { font-size: 1.1rem; opacity: 1; }
+.barra-carrinho .ir { background: var(--cor); padding: 10px 14px; border-radius: 12px; font-weight: 800; white-space: nowrap; }
+@keyframes sobe { from { transform: translate(-50%, 20px); opacity: 0; } }
+
+.dlg-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.dlg-topo h2 { margin: 0; }
+.fechar {
+  width: 36px; height: 36px; border-radius: 50%; border: 0; background: #efe4d8;
+  font-size: 1.4rem; line-height: 1; color: var(--texto); cursor: pointer;
+}
+.item-carrinho { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--borda); }
+.item-carrinho img { width: 54px; height: 54px; object-fit: cover; border-radius: 12px; flex: none; background: #f1e7dd; }
+.item-carrinho .info { flex: 1; min-width: 0; }
+.item-carrinho .info strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .95rem; line-height: 1.25; }
+.item-carrinho .info span { color: var(--suave); font-size: .85rem; }
+.qtd-ctrl { display: flex; align-items: center; gap: 2px; background: #f4ebe2; border-radius: 999px; padding: 3px; }
+.qtd-ctrl button {
+  width: 30px; height: 30px; border: 0; border-radius: 50%; background: #fff; color: var(--cor-escura);
+  font: inherit; font-size: 1.15rem; font-weight: 800; line-height: 1; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.08);
+}
+.qtd-ctrl button:disabled { opacity: .35; cursor: default; }
+.qtd-ctrl b { min-width: 24px; text-align: center; }
+.tirar { border: 0; background: none; color: var(--suave); font-size: 1.4rem; line-height: 1; padding: 4px; cursor: pointer; }
+.tirar:hover { color: var(--erro); }
+#mais-pecas { margin: 8px 0 4px; }
+hr.costura { border: 0; border-top: 2px dashed var(--borda); margin: 12px 0 16px; }
+.dica { margin: -4px 0 12px; font-size: .85rem; color: var(--suave); }
+.filtros.linha { max-width: 560px; align-items: flex-end; }
+.filtros.linha label { margin-bottom: 0; }
+
 /* ---------------------------------------------------------------- aviso (toast) */
 #aviso {
-  position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 10px);
+  position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -10px);
   background: var(--texto); color: #fff; padding: 12px 20px; border-radius: 999px;
   font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.2);
   opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
@@ -289,4 +352,3 @@ dialog .sub { margin: 0 0 16px; color: var(--suave); }
 }
 #aviso.on { opacity: 1; transform: translate(-50%, 0); }
 #aviso.erro { background: var(--erro); }
-@media (min-width: 760px) { #aviso { bottom: 28px; } }
