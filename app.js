@@ -7,36 +7,86 @@ const main = $('#conteudo');
 let sessao = null;
 let iniciado = false;
 let mesSelecionado = null;
+let perfil = null; // { nome, papel: 'dona' | 'vendedora', maxParcelas }
+const ehDona = () => perfil?.papel === 'dona';
+
+// carrinho fica guardado no aparelho até a venda ser finalizada
+let carrinho = JSON.parse(localStorage.getItem('carrinho') || '[]');
+function salvarCarrinho() {
+  localStorage.setItem('carrinho', JSON.stringify(carrinho));
+  atualizarBarra();
+}
 
 // ---------------------------------------------------------------- login / rotas
 
 sb.auth.onAuthStateChange((_evento, s) => {
-  const mudou = !iniciado || !!s !== !!sessao;
+  const mudou = !iniciado || !!s !== !!sessao || s?.user?.id !== sessao?.user?.id;
   sessao = s;
+  if (mudou) perfil = null;
   iniciado = true;
   if (mudou) setTimeout(rota, 0); // fora do callback, como recomenda o Supabase
 });
 
 window.addEventListener('hashchange', rota);
-$('#sair').onclick = () => sb.auth.signOut();
+$('#sair').onclick = () => {
+  carrinho = [];
+  salvarCarrinho();
+  sb.auth.signOut();
+};
 
-function rota() {
+async function carregarPerfil() {
+  const email = (sessao.user.email || '').toLowerCase();
+  const [eq, cfg] = await Promise.all([
+    sb.from('equipe').select('nome, papel').eq('email', email).maybeSingle(),
+    sb.from('configuracoes').select('max_parcelas').eq('id', 1).maybeSingle(),
+  ]);
+  if (eq.error || !eq.data) return null;
+  return { ...eq.data, maxParcelas: cfg.data?.max_parcelas ?? 1 };
+}
+
+async function rota() {
   const logado = !!sessao;
-  $('#nav').hidden = !logado;
   $('#sair').hidden = !logado;
-  if (!logado) return telaLogin();
+  if (!logado) {
+    $('#nav').hidden = true;
+    $('#quem').hidden = true;
+    return telaLogin();
+  }
+  if (!perfil) {
+    main.innerHTML = '<p class="vazio">Carregando…</p>';
+    perfil = await carregarPerfil();
+    if (!sessao) return;
+    if (!perfil) return telaSemAcesso();
+  }
+  // a vendedora só usa o estoque/carrinho: sem abas
+  $('#nav').hidden = !ehDona();
+  $('#quem').hidden = false;
+  $('#quem').textContent = `Olá, ${perfil.nome}`;
 
-  const tela = location.hash.slice(1) || 'estoque';
+  let tela = location.hash.slice(1) || 'estoque';
+  if (!ehDona()) tela = 'estoque';
   document.querySelectorAll('#nav a').forEach(a =>
     a.classList.toggle('ativo', a.getAttribute('href') === '#' + tela));
   const telas = { cadastro: telaCadastro, estoque: telaEstoque, financeiro: telaFinanceiro };
   (telas[tela] || telaEstoque)();
 }
 
+function telaSemAcesso() {
+  $('#nav').hidden = true;
+  main.innerHTML = `
+    <section class="card login">
+      <h2>Acesso não liberado</h2>
+      <p class="sub">Este usuário não está cadastrado na equipe.</p>
+      <p class="dica">Katia: confira se o arquivo <b>supabase-v2-carrinho.sql</b> já foi rodado no Supabase.</p>
+    </section>`;
+}
+
 function telaLogin() {
   main.innerHTML = `
     <form id="f-login" class="card login">
-      <h2>Entrar</h2>
+      ${$('.topo .novelo').outerHTML}
+      <h2>Olá! 🧡</h2>
+      <p class="sub">Entre para cuidar do estoque e das vendas</p>
       <label>Usuário <input name="email" type="text" autocapitalize="none" autocorrect="off" autocomplete="username" required placeholder="ex.: katia"></label>
       <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
       <button class="btn">Entrar</button>
@@ -58,13 +108,17 @@ function telaLogin() {
 
 function telaCadastro() {
   main.innerHTML = `
+    <div class="cabecalho"><h2>Cadastrar peça</h2><p>Foto, nome e preço — e pronto, já vai pro estoque.</p></div>
+    <div class="cadastro-layout">
     <section class="card">
       <h2>Nova peça</h2>
       <form id="f-prod">
         <label class="foto-box">
           <input type="file" name="foto" accept="image/*">
           <img id="prev" alt="" hidden>
-          <span id="foto-txt">📷 Tirar ou escolher foto</span>
+          <span id="foto-txt" class="icone">📷</span>
+          <span>Tirar ou escolher foto</span>
+          <small>Toque aqui</small>
         </label>
         <label>Legenda
           <input name="legenda" required maxlength="120" placeholder="Ex.: Tapete redondo bege 80 cm">
@@ -79,7 +133,8 @@ function telaCadastro() {
     <section class="card">
       <h2>Peças cadastradas</h2>
       <div id="ultimas" class="vazio">Carregando…</div>
-    </section>`;
+    </section>
+    </div>`;
 
   const f = $('#f-prod');
   f.foto.onchange = () => {
@@ -114,7 +169,10 @@ function telaCadastro() {
         quantidade: Number(f.quantidade.value),
         foto_url,
       });
-      if (error) throw error;
+      if (error) {
+        await sb.storage.from('fotos').remove([caminho]); // não deixa foto órfã no Storage
+        throw error;
+      }
       aviso('Peça salva no estoque!');
       telaCadastro();
     } catch (err) {
@@ -133,7 +191,7 @@ async function carregarCadastradas() {
   const box = $('#ultimas');
   if (!box) return;
   if (error) return (box.textContent = error.message);
-  if (!data.length) return (box.textContent = 'Nenhuma peça ainda.');
+  if (!data.length) return (box.innerHTML = '<div class="estado-vazio"><span class="emoji">🧶</span>Nenhuma peça ainda. Cadastre a primeira!</div>');
 
   box.className = '';
   box.innerHTML = data.map(p => `
@@ -141,7 +199,7 @@ async function carregarCadastradas() {
       <img src="${esc(p.foto_url)}" alt="" loading="lazy">
       <div class="info"><strong>${esc(p.legenda)}</strong><span>${brl(p.preco)}</span></div>
       <label class="qtd">Qtd <input type="number" min="0" value="${p.quantidade}" data-qtd="${p.id}"></label>
-      <button class="link" data-arquivar="${p.id}" title="Tirar do estoque">Arquivar</button>
+      <button class="link perigo" data-arquivar="${p.id}" title="Tirar do estoque">Arquivar</button>
     </div>`).join('');
 
   box.onchange = async e => {
@@ -160,87 +218,178 @@ async function carregarCadastradas() {
   };
 }
 
-// ---------------------------------------------------------------- tela 2: estoque / venda
+// ---------------------------------------------------------------- tela 2: estoque / carrinho
+
+let redesenharEstoque = null;
 
 async function telaEstoque() {
   main.innerHTML = `
-    <input id="busca" class="busca" type="search" placeholder="🔎 Buscar peça…">
-    <div id="grade" class="grade"><p class="vazio">Carregando…</p></div>`;
+    <div class="cabecalho"><h2>Estoque</h2><p>Toque nas peças para colocar no carrinho.</p></div>
+    <input id="busca" class="busca" type="search" placeholder="Buscar peça…">
+    <div id="grade" class="grade"><p class="vazio">Carregando…</p></div>
+    <button id="barra-carrinho" class="barra-carrinho" hidden></button>`;
 
   const { data, error } = await sb.from('produtos').select('*')
     .eq('ativo', true).gt('quantidade', 0).order('criado_em', { ascending: false });
   if (!$('#grade')) return;
   if (error) return aviso(error.message, true);
 
-  const desenhar = termo => {
+  // acerta o carrinho com o estoque de agora (preço, foto, quantidade disponível)
+  carrinho = carrinho.map(it => {
+    const p = data.find(x => x.id === it.id);
+    return p && {
+      ...it, legenda: p.legenda, preco: Number(p.preco), foto_url: p.foto_url,
+      estoque: p.quantidade, qtd: Math.min(it.qtd, p.quantidade),
+    };
+  }).filter(it => it && it.qtd > 0);
+  salvarCarrinho();
+
+  let termo = '';
+  const desenhar = () => {
+    if (!$('#grade')) return;
     const lista = data.filter(p => p.legenda.toLowerCase().includes(termo));
     $('#grade').innerHTML = lista.length
-      ? lista.map(p => `
-          <button class="peca" data-id="${p.id}">
-            <img src="${esc(p.foto_url)}" alt="" loading="lazy">
+      ? lista.map(p => {
+          const noCarrinho = carrinho.find(i => i.id === p.id)?.qtd || 0;
+          return `
+          <button class="peca${noCarrinho ? ' escolhida' : ''}" data-id="${p.id}">
+            <div class="foto">
+              <img src="${esc(p.foto_url)}" alt="" loading="lazy">
+              <span class="preco">${brl(p.preco)}</span>
+              ${noCarrinho ? `<span class="no-carrinho">🛒 ${noCarrinho}</span>` : ''}
+            </div>
             <strong>${esc(p.legenda)}</strong>
-            <span>${brl(p.preco)} · ${p.quantidade} em estoque</span>
-          </button>`).join('')
-      : '<p class="vazio">Nenhuma peça em estoque.</p>';
+            <span class="estoque${p.quantidade <= 1 ? ' pouco' : ''}">${p.quantidade <= 1 ? 'Última peça!' : p.quantidade + ' em estoque'}</span>
+          </button>`;
+        }).join('')
+      : '<div class="estado-vazio" style="grid-column:1/-1"><span class="emoji">🧺</span>Nenhuma peça em estoque.</div>';
   };
-  desenhar('');
-  $('#busca').oninput = e => desenhar(e.target.value.toLowerCase().trim());
+  redesenharEstoque = desenhar;
+  desenhar();
+  atualizarBarra();
+
+  $('#busca').oninput = e => { termo = e.target.value.toLowerCase().trim(); desenhar(); };
   $('#grade').onclick = e => {
     const b = e.target.closest('.peca');
-    if (b) abrirVenda(data.find(p => p.id === b.dataset.id));
+    if (!b) return;
+    const p = data.find(x => x.id === b.dataset.id);
+    const it = carrinho.find(i => i.id === p.id);
+    if (it) {
+      if (it.qtd >= p.quantidade) return aviso(`Só há ${p.quantidade} em estoque`, true);
+      it.qtd++;
+    } else {
+      carrinho.push({ id: p.id, legenda: p.legenda, preco: Number(p.preco), foto_url: p.foto_url, estoque: p.quantidade, qtd: 1 });
+    }
+    salvarCarrinho();
+    desenhar();
+    aviso('Adicionado ao carrinho 🛒');
   };
+  $('#barra-carrinho').onclick = abrirCarrinho;
 }
 
-function abrirVenda(p) {
+const totalCarrinho = () => carrinho.reduce((s, i) => s + i.preco * i.qtd, 0);
+
+function atualizarBarra() {
+  const b = $('#barra-carrinho');
+  if (!b) return;
+  const n = carrinho.reduce((s, i) => s + i.qtd, 0);
+  b.hidden = !n;
+  b.innerHTML = `
+    <span class="sacola">🛒<b>${n}</b></span>
+    <span class="txt">${n === 1 ? '1 peça' : n + ' peças'}<strong>${brl(totalCarrinho())}</strong></span>
+    <span class="ir">Fechar venda →</span>`;
+}
+
+async function abrirCarrinho() {
+  if (!carrinho.length) return;
+  // busca o limite de parcelas atualizado (a Katia pode ter mudado)
+  const { data: cfg } = await sb.from('configuracoes').select('max_parcelas').eq('id', 1).maybeSingle();
+  if (cfg) perfil.maxParcelas = cfg.max_parcelas;
+  const limite = ehDona() ? 12 : Math.max(1, perfil.maxParcelas);
+  const opcoes = Array.from({ length: limite }, (_, i) => `<option value="${i + 1}">${i + 1}x</option>`).join('');
+
   const dlg = $('#dlg-venda');
-  const opcoes = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}x</option>`).join('');
   dlg.innerHTML = `
     <form id="f-venda">
-      <img class="dlg-foto" src="${esc(p.foto_url)}" alt="">
-      <h2>${esc(p.legenda)}</h2>
-      <p class="vazio">${brl(p.preco)} cada · ${p.quantidade} em estoque</p>
+      <div class="dlg-topo">
+        <h2>🛒 Carrinho</h2>
+        <button type="button" class="fechar" id="fechar" aria-label="Fechar">×</button>
+      </div>
+      <div id="itens"></div>
+      <button type="button" class="link" id="mais-pecas">+ Adicionar mais peças</button>
+      <hr class="costura">
       <label>Quem comprou <input name="cliente" required autocomplete="off"></label>
       <label>WhatsApp da cliente (opcional) <input name="telefone" type="tel" inputmode="tel" placeholder="(11) 99999-9999"></label>
       <div class="linha">
-        <label>Quantidade <input name="quantidade" type="number" min="1" max="${p.quantidade}" value="1" required></label>
         <label>Em quantas vezes <select name="parcelas">${opcoes}</select></label>
+        <label>1º pagamento <input name="venc" type="date" value="${hojeISO()}" required></label>
       </div>
-      <label>1º pagamento em <input name="venc" type="date" value="${hojeISO()}" required></label>
+      ${ehDona() ? '' : `<p class="dica">Parcelamento em até ${limite}x (definido pela Katia).</p>`}
       <p id="resumo" class="resumo"></p>
-      <div class="acoes">
-        <button type="button" class="btn sec" id="fechar">Cancelar</button>
-        <button class="btn">Registrar venda</button>
-      </div>
+      <button class="btn" id="finalizar">Finalizar venda</button>
     </form>`;
 
   const f = $('#f-venda');
-  const atualizar = () => {
-    const total = p.preco * (Number(f.quantidade.value) || 0);
+  const resumo = () => {
+    const total = totalCarrinho();
     const n = Number(f.parcelas.value);
     $('#resumo').textContent = n === 1
       ? `Total: ${brl(total)} à vista`
       : `${n}x de ${brl(total / n)} · total ${brl(total)}`;
   };
-  f.oninput = atualizar;
-  atualizar();
+  const desenharItens = () => {
+    if (!carrinho.length) return dlg.close();
+    $('#itens').innerHTML = carrinho.map(it => `
+      <div class="item-carrinho">
+        <img src="${esc(it.foto_url)}" alt="">
+        <div class="info"><strong>${esc(it.legenda)}</strong><span>${brl(it.preco)} cada</span></div>
+        <div class="qtd-ctrl">
+          <button type="button" data-menos="${it.id}" aria-label="Menos um">−</button>
+          <b>${it.qtd}</b>
+          <button type="button" data-mais="${it.id}" aria-label="Mais um" ${it.qtd >= it.estoque ? 'disabled' : ''}>+</button>
+        </div>
+        <button type="button" class="tirar" data-tirar="${it.id}" aria-label="Tirar do carrinho">×</button>
+      </div>`).join('');
+    resumo();
+  };
+  desenharItens();
 
+  $('#itens').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const id = b.dataset.mais || b.dataset.menos || b.dataset.tirar;
+    const it = carrinho.find(i => i.id === id);
+    if (!it) return;
+    if (b.dataset.mais && it.qtd < it.estoque) it.qtd++;
+    if (b.dataset.menos) it.qtd--;
+    if (b.dataset.tirar || it.qtd < 1) carrinho = carrinho.filter(i => i !== it);
+    salvarCarrinho();
+    desenharItens();
+  };
+  f.parcelas.onchange = resumo;
   $('#fechar').onclick = () => dlg.close();
+  $('#mais-pecas').onclick = () => dlg.close();
+  dlg.onclose = () => redesenharEstoque?.();
+
   f.onsubmit = async e => {
     e.preventDefault();
-    const btn = f.querySelector('button:not(#fechar)');
+    const btn = $('#finalizar');
     btn.disabled = true;
-    const { error } = await sb.rpc('registrar_venda', {
-      p_produto_id: p.id,
+    btn.textContent = 'Registrando…';
+    const { error } = await sb.rpc('registrar_venda_carrinho', {
       p_cliente: f.cliente.value,
       p_telefone: f.telefone.value,
-      p_quantidade: Number(f.quantidade.value),
+      p_itens: carrinho.map(i => ({ produto_id: i.id, quantidade: i.qtd })),
       p_num_parcelas: Number(f.parcelas.value),
       p_primeiro_vencimento: f.venc.value,
     });
     btn.disabled = false;
+    btn.textContent = 'Finalizar venda';
     if (error) return aviso(error.message, true);
+    carrinho = [];
+    salvarCarrinho();
     dlg.close();
-    aviso('Venda registrada!');
+    aviso('Venda registrada! 🎉');
     telaEstoque();
   };
 
@@ -252,10 +401,24 @@ function abrirVenda(p) {
 function telaFinanceiro() {
   const mes = mesSelecionado || hojeISO().slice(0, 7);
   main.innerHTML = `
-    <div class="filtros"><label>Mês <input type="month" id="mes" value="${mes}"></label></div>
+    <div class="cabecalho"><h2>Financeiro</h2><p>Parcelas do mês, atrasos e vendas.</p></div>
+    <div class="filtros linha">
+      <label>Mês <input type="month" id="mes" value="${mes}"></label>
+      <label>Parcelamento máx. da vendedora
+        <select id="max-parc">${Array.from({ length: 12 }, (_, i) =>
+          `<option value="${i + 1}" ${i + 1 === perfil.maxParcelas ? 'selected' : ''}>até ${i + 1}x</option>`).join('')}</select>
+      </label>
+    </div>
     <div id="fin"><p class="vazio">Carregando…</p></div>`;
 
   $('#mes').onchange = e => { mesSelecionado = e.target.value; carregarFinanceiro(); };
+  $('#max-parc').onchange = async e => {
+    const n = Number(e.target.value);
+    const { error } = await sb.from('configuracoes').update({ max_parcelas: n }).eq('id', 1);
+    if (error) return aviso(error.message, true);
+    perfil.maxParcelas = n;
+    aviso(`Liliane agora pode parcelar em até ${n}x`);
+  };
 
   $('#fin').onclick = async e => {
     const t = e.target;
@@ -315,12 +478,12 @@ async function carregarFinanceiro() {
     <div class="resumo-fin">
       <div class="kpi"><small>Previsto em ${nomeMes}</small><b>${brl(previsto)}</b></div>
       <div class="kpi ok"><small>Já recebido</small><b>${brl(recebido)}</b></div>
-      <div class="kpi"><small>Falta receber</small><b>${brl(previsto - recebido)}</b></div>
+      <div class="kpi falta"><small>Falta receber</small><b>${brl(previsto - recebido)}</b></div>
       <div class="kpi alerta"><small>Em atraso (total)</small><b>${brl(soma(atrasadas))}</b></div>
     </div>
 
     ${atrasadas.length ? `
-      <section class="card">
+      <section class="card atraso">
         <h2>⚠️ Parcelas atrasadas</h2>
         ${atrasadas.map(p => linhaParcela(p, hoje)).join('')}
       </section>` : ''}
@@ -330,7 +493,7 @@ async function carregarFinanceiro() {
       ${Object.keys(porDia).length ? Object.entries(porDia).map(([dia, lista]) => `
         <div class="dia"><span>${dataBR(dia)}</span><span>${brl(soma(lista))}</span></div>
         ${lista.map(p => linhaParcela(p, hoje)).join('')}`).join('')
-      : '<p class="vazio">Nenhuma parcela neste mês.</p>'}
+      : '<div class="estado-vazio"><span class="emoji">📅</span>Nenhuma parcela neste mês.</div>'}
     </section>
 
     <section class="card">
@@ -339,20 +502,26 @@ async function carregarFinanceiro() {
         <div class="item">
           <div class="info">
             <strong>${esc(v.cliente)}</strong>
-            <span>${v.quantidade}× ${esc(v.produto_legenda)} · ${brl(v.total)} em ${v.num_parcelas}x</span>
-            <span>${new Date(v.criado_em).toLocaleDateString('pt-BR')}${v.vendedor_email ? ' · vendido por ' + esc(v.vendedor_email) : ''}</span>
+            <span>${v.produto_id && v.quantidade > 1 ? v.quantidade + '× ' : ''}${esc(v.produto_legenda)}</span>
+            <span>${brl(v.total)} em ${v.num_parcelas}x · ${new Date(v.criado_em).toLocaleDateString('pt-BR')}${v.vendedor_email ? ' · vendido por ' + esc(nomeVendedora(v.vendedor_email)) : ''}</span>
           </div>
-          <button class="link" data-cancelar="${v.id}">Cancelar</button>
+          <button class="link perigo" data-cancelar="${v.id}">Cancelar</button>
         </div>`).join('')
-      : '<p class="vazio">Nenhuma venda neste mês.</p>'}
+      : '<div class="estado-vazio"><span class="emoji">🛍️</span>Nenhuma venda neste mês.</div>'}
     </section>`;
 }
+
+// "liliane@croche.app" → "Liliane"
+const nomeVendedora = email => {
+  const n = String(email).split('@')[0];
+  return n.charAt(0).toUpperCase() + n.slice(1);
+};
 
 function linhaParcela(p, hoje) {
   const v = p.vendas;
   const pago = !!p.pago_em;
   const atrasada = !pago && p.vencimento < hoje;
-  const msg = `Olá, ${v.cliente}! Passando para lembrar da parcela ${p.numero}/${v.num_parcelas} do ${v.produto_legenda}, ` +
+  const msg = `Olá, ${v.cliente}! Passando para lembrar da parcela ${p.numero}/${v.num_parcelas} (${v.produto_legenda}), ` +
               `no valor de ${brl(p.valor)}, com vencimento em ${dataBR(p.vencimento)}. Obrigada! 🧶`;
   return `
     <div class="parcela${pago ? ' paga' : ''}${atrasada ? ' atrasada' : ''}">
@@ -360,13 +529,14 @@ function linhaParcela(p, hoje) {
         <strong>${esc(v.cliente)}</strong>
         <span>${esc(v.produto_legenda)} · parcela ${p.numero}/${v.num_parcelas}</span>
         <span>${pago ? 'Pago em ' + new Date(p.pago_em).toLocaleDateString('pt-BR') : (atrasada ? 'Venceu ' : 'Vence ') + dataBR(p.vencimento)}</span>
+        <span class="etiqueta${pago ? ' paga' : atrasada ? ' atrasada' : ''}">${pago ? 'Paga' : atrasada ? 'Atrasada' : 'A receber'}</span>
       </div>
       <div class="valor">${brl(p.valor)}</div>
       <div class="botoes">
         ${pago
           ? `<button class="link" data-desfazer="${p.id}">Desfazer</button>`
           : `<button class="btn pequeno" data-pagar="${p.id}">✔ Confirmar pagamento</button>`}
-        ${!pago && v.telefone ? `<a class="link" target="_blank" rel="noopener" href="${esc(linkWhats(v.telefone, msg))}">Lembrar no WhatsApp</a>` : ''}
+        ${!pago && v.telefone ? `<a class="link whats" target="_blank" rel="noopener" href="${esc(linkWhats(v.telefone, msg))}">💬 Lembrar no WhatsApp</a>` : ''}
       </div>
     </div>`;
 }

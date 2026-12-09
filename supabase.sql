@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Controle de Crochê — estrutura do banco (cole tudo no SQL Editor do
 -- Supabase e clique em "Run"). Pode rodar uma única vez.
+-- Depois rode também o supabase-v2-carrinho.sql.
 -- =====================================================================
 
 -- ---------- Tabelas ----------
@@ -131,6 +132,14 @@ revoke execute on function registrar_venda(uuid, text, text, int, int, date) fro
 revoke execute on function cancelar_venda(uuid) from public, anon;
 grant  execute on function registrar_venda(uuid, text, text, int, int, date) to authenticated;
 grant  execute on function cancelar_venda(uuid) to authenticated;
+
+-- ---------- Permissões das tabelas ----------
+-- Projetos novos do Supabase não liberam sozinhos as tabelas criadas aqui.
+
+grant usage on schema public to authenticated, anon;
+grant select, insert, update, delete on produtos, vendas, parcelas to authenticated;
+grant select on produtos to anon;
+revoke all on vendas, parcelas from anon;
 
 -- ---------- Segurança (RLS) ----------
 -- Quem fez login (mãe e vendedoras) pode tudo.
