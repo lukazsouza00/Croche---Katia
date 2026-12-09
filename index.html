@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c0573e">
+  <title>Controle de Crochê</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topo">
+    <h1>🧶 <span data-nome-loja>Crochê</span></h1>
+    <button id="sair" class="link" hidden>Sair</button>
+  </header>
+
+  <nav id="nav" hidden>
+    <a href="#cadastro">Cadastrar</a>
+    <a href="#estoque">Estoque</a>
+    <a href="#financeiro">Financeiro</a>
+  </nav>
+
+  <main id="conteudo"><p class="vazio">Carregando…</p></main>
+
+  <dialog id="dlg-venda"></dialog>
+  <div id="aviso" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c0573e">
+  <title>Vitrine de Crochê</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topo">
+    <h1>🧶 <span data-nome-loja>Crochê</span></h1>
+  </header>
+  <main>
+    <p class="vazio">Peças feitas à mão. Toque em "Quero esta" para falar com a gente pelo WhatsApp.</p>
+    <div id="grade" class="grade"><p class="vazio">Carregando…</p></div>
+  </main>
+  <div id="aviso" role="status"></div>
+
+  <script type="module">
+    import { sb, brl, esc, linkWhats } from './lib.js';
+    import { WHATSAPP_VITRINE } from './config.js';
+
+    const { data, error } = await sb.from('produtos')
+      .select('id, legenda, preco, quantidade, foto_url')
+      .eq('ativo', true).gt('quantidade', 0)
+      .order('criado_em', { ascending: false });
+
+    const grade = document.getElementById('grade');
+    if (error) grade.innerHTML = '<p class="vazio">Não foi possível carregar as peças agora.</p>';
+    else if (!data.length) grade.innerHTML = '<p class="vazio">Nenhuma peça disponível no momento.</p>';
+    else grade.innerHTML = data.map(p => `
+      <div class="peca">
+        <img src="${esc(p.foto_url)}" alt="${esc(p.legenda)}" loading="lazy">
+        <strong>${esc(p.legenda)}</strong>
+        <span>${brl(p.preco)}</span>
+        <a class="btn pequeno quero" target="_blank" rel="noopener"
+           href="${esc(linkWhats(WHATSAPP_VITRINE, `Olá! Tenho interesse nesta peça: ${p.legenda} (${brl(p.preco)})`))}">Quero esta 💬</a>
+      </div>`).join('');
+  </script>
+</body>
+</html>
