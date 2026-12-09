@@ -114,7 +114,10 @@ function telaCadastro() {
         quantidade: Number(f.quantidade.value),
         foto_url,
       });
-      if (error) throw error;
+      if (error) {
+        await sb.storage.from('fotos').remove([caminho]); // não deixa foto órfã no Storage
+        throw error;
+      }
       aviso('Peça salva no estoque!');
       telaCadastro();
     } catch (err) {

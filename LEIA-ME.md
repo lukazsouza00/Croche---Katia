@@ -49,6 +49,8 @@ Abra o endereço no celular e use **"Adicionar à tela inicial"**. A página pas
 - **Cancelar venda** (no Financeiro) apaga as parcelas e devolve a peça ao estoque.
 - **Arquivar** uma peça tira ela do estoque e da vitrine, mas o histórico de vendas continua.
 
+- **Erro "permission denied for table ..."**: rode o arquivo `supabase-permissoes.sql` no SQL Editor (já incluído no `supabase.sql` para instalações novas).
+
 ## Próximos passos possíveis
 - Vários vendedores, cada um vendo só as próprias vendas (as vendas já guardam quem vendeu).
 - Comissão por vendedora.
