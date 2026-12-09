@@ -36,7 +36,9 @@ function rota() {
 function telaLogin() {
   main.innerHTML = `
     <form id="f-login" class="card login">
-      <h2>Entrar</h2>
+      ${$('.topo .novelo').outerHTML}
+      <h2>Olá! 🧡</h2>
+      <p class="sub">Entre para cuidar do estoque e das vendas</p>
       <label>Usuário <input name="email" type="text" autocapitalize="none" autocorrect="off" autocomplete="username" required placeholder="ex.: katia"></label>
       <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
       <button class="btn">Entrar</button>
@@ -58,13 +60,17 @@ function telaLogin() {
 
 function telaCadastro() {
   main.innerHTML = `
+    <div class="cabecalho"><h2>Cadastrar peça</h2><p>Foto, nome e preço — e pronto, já vai pro estoque.</p></div>
+    <div class="cadastro-layout">
     <section class="card">
       <h2>Nova peça</h2>
       <form id="f-prod">
         <label class="foto-box">
           <input type="file" name="foto" accept="image/*">
           <img id="prev" alt="" hidden>
-          <span id="foto-txt">📷 Tirar ou escolher foto</span>
+          <span id="foto-txt" class="icone">📷</span>
+          <span>Tirar ou escolher foto</span>
+          <small>Toque aqui</small>
         </label>
         <label>Legenda
           <input name="legenda" required maxlength="120" placeholder="Ex.: Tapete redondo bege 80 cm">
@@ -79,7 +85,8 @@ function telaCadastro() {
     <section class="card">
       <h2>Peças cadastradas</h2>
       <div id="ultimas" class="vazio">Carregando…</div>
-    </section>`;
+    </section>
+    </div>`;
 
   const f = $('#f-prod');
   f.foto.onchange = () => {
@@ -136,7 +143,7 @@ async function carregarCadastradas() {
   const box = $('#ultimas');
   if (!box) return;
   if (error) return (box.textContent = error.message);
-  if (!data.length) return (box.textContent = 'Nenhuma peça ainda.');
+  if (!data.length) return (box.innerHTML = '<div class="estado-vazio"><span class="emoji">🧶</span>Nenhuma peça ainda. Cadastre a primeira!</div>');
 
   box.className = '';
   box.innerHTML = data.map(p => `
@@ -144,7 +151,7 @@ async function carregarCadastradas() {
       <img src="${esc(p.foto_url)}" alt="" loading="lazy">
       <div class="info"><strong>${esc(p.legenda)}</strong><span>${brl(p.preco)}</span></div>
       <label class="qtd">Qtd <input type="number" min="0" value="${p.quantidade}" data-qtd="${p.id}"></label>
-      <button class="link" data-arquivar="${p.id}" title="Tirar do estoque">Arquivar</button>
+      <button class="link perigo" data-arquivar="${p.id}" title="Tirar do estoque">Arquivar</button>
     </div>`).join('');
 
   box.onchange = async e => {
@@ -167,7 +174,8 @@ async function carregarCadastradas() {
 
 async function telaEstoque() {
   main.innerHTML = `
-    <input id="busca" class="busca" type="search" placeholder="🔎 Buscar peça…">
+    <div class="cabecalho"><h2>Estoque</h2><p>Toque numa peça para registrar a venda.</p></div>
+    <input id="busca" class="busca" type="search" placeholder="Buscar peça…">
     <div id="grade" class="grade"><p class="vazio">Carregando…</p></div>`;
 
   const { data, error } = await sb.from('produtos').select('*')
@@ -180,11 +188,14 @@ async function telaEstoque() {
     $('#grade').innerHTML = lista.length
       ? lista.map(p => `
           <button class="peca" data-id="${p.id}">
-            <img src="${esc(p.foto_url)}" alt="" loading="lazy">
+            <div class="foto">
+              <img src="${esc(p.foto_url)}" alt="" loading="lazy">
+              <span class="preco">${brl(p.preco)}</span>
+            </div>
             <strong>${esc(p.legenda)}</strong>
-            <span>${brl(p.preco)} · ${p.quantidade} em estoque</span>
+            <span class="estoque${p.quantidade <= 1 ? ' pouco' : ''}">${p.quantidade <= 1 ? 'Última peça!' : p.quantidade + ' em estoque'}</span>
           </button>`).join('')
-      : '<p class="vazio">Nenhuma peça em estoque.</p>';
+      : '<div class="estado-vazio" style="grid-column:1/-1"><span class="emoji">🧺</span>Nenhuma peça em estoque.</div>';
   };
   desenhar('');
   $('#busca').oninput = e => desenhar(e.target.value.toLowerCase().trim());
@@ -201,7 +212,7 @@ function abrirVenda(p) {
     <form id="f-venda">
       <img class="dlg-foto" src="${esc(p.foto_url)}" alt="">
       <h2>${esc(p.legenda)}</h2>
-      <p class="vazio">${brl(p.preco)} cada · ${p.quantidade} em estoque</p>
+      <p class="sub">${brl(p.preco)} cada · ${p.quantidade} em estoque</p>
       <label>Quem comprou <input name="cliente" required autocomplete="off"></label>
       <label>WhatsApp da cliente (opcional) <input name="telefone" type="tel" inputmode="tel" placeholder="(11) 99999-9999"></label>
       <div class="linha">
@@ -255,6 +266,7 @@ function abrirVenda(p) {
 function telaFinanceiro() {
   const mes = mesSelecionado || hojeISO().slice(0, 7);
   main.innerHTML = `
+    <div class="cabecalho"><h2>Financeiro</h2><p>Parcelas do mês, atrasos e vendas.</p></div>
     <div class="filtros"><label>Mês <input type="month" id="mes" value="${mes}"></label></div>
     <div id="fin"><p class="vazio">Carregando…</p></div>`;
 
@@ -318,12 +330,12 @@ async function carregarFinanceiro() {
     <div class="resumo-fin">
       <div class="kpi"><small>Previsto em ${nomeMes}</small><b>${brl(previsto)}</b></div>
       <div class="kpi ok"><small>Já recebido</small><b>${brl(recebido)}</b></div>
-      <div class="kpi"><small>Falta receber</small><b>${brl(previsto - recebido)}</b></div>
+      <div class="kpi falta"><small>Falta receber</small><b>${brl(previsto - recebido)}</b></div>
       <div class="kpi alerta"><small>Em atraso (total)</small><b>${brl(soma(atrasadas))}</b></div>
     </div>
 
     ${atrasadas.length ? `
-      <section class="card">
+      <section class="card atraso">
         <h2>⚠️ Parcelas atrasadas</h2>
         ${atrasadas.map(p => linhaParcela(p, hoje)).join('')}
       </section>` : ''}
@@ -333,7 +345,7 @@ async function carregarFinanceiro() {
       ${Object.keys(porDia).length ? Object.entries(porDia).map(([dia, lista]) => `
         <div class="dia"><span>${dataBR(dia)}</span><span>${brl(soma(lista))}</span></div>
         ${lista.map(p => linhaParcela(p, hoje)).join('')}`).join('')
-      : '<p class="vazio">Nenhuma parcela neste mês.</p>'}
+      : '<div class="estado-vazio"><span class="emoji">📅</span>Nenhuma parcela neste mês.</div>'}
     </section>
 
     <section class="card">
@@ -345,9 +357,9 @@ async function carregarFinanceiro() {
             <span>${v.quantidade}× ${esc(v.produto_legenda)} · ${brl(v.total)} em ${v.num_parcelas}x</span>
             <span>${new Date(v.criado_em).toLocaleDateString('pt-BR')}${v.vendedor_email ? ' · vendido por ' + esc(v.vendedor_email) : ''}</span>
           </div>
-          <button class="link" data-cancelar="${v.id}">Cancelar</button>
+          <button class="link perigo" data-cancelar="${v.id}">Cancelar</button>
         </div>`).join('')
-      : '<p class="vazio">Nenhuma venda neste mês.</p>'}
+      : '<div class="estado-vazio"><span class="emoji">🛍️</span>Nenhuma venda neste mês.</div>'}
     </section>`;
 }
 
@@ -363,13 +375,14 @@ function linhaParcela(p, hoje) {
         <strong>${esc(v.cliente)}</strong>
         <span>${esc(v.produto_legenda)} · parcela ${p.numero}/${v.num_parcelas}</span>
         <span>${pago ? 'Pago em ' + new Date(p.pago_em).toLocaleDateString('pt-BR') : (atrasada ? 'Venceu ' : 'Vence ') + dataBR(p.vencimento)}</span>
+        <span class="etiqueta${pago ? ' paga' : atrasada ? ' atrasada' : ''}">${pago ? 'Paga' : atrasada ? 'Atrasada' : 'A receber'}</span>
       </div>
       <div class="valor">${brl(p.valor)}</div>
       <div class="botoes">
         ${pago
           ? `<button class="link" data-desfazer="${p.id}">Desfazer</button>`
           : `<button class="btn pequeno" data-pagar="${p.id}">✔ Confirmar pagamento</button>`}
-        ${!pago && v.telefone ? `<a class="link" target="_blank" rel="noopener" href="${esc(linkWhats(v.telefone, msg))}">Lembrar no WhatsApp</a>` : ''}
+        ${!pago && v.telefone ? `<a class="link whats" target="_blank" rel="noopener" href="${esc(linkWhats(v.telefone, msg))}">💬 Lembrar no WhatsApp</a>` : ''}
       </div>
     </div>`;
 }
