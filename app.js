@@ -224,7 +224,7 @@ let redesenharEstoque = null;
 
 async function telaEstoque() {
   main.innerHTML = `
-    <div class="cabecalho"><h2>Estoque</h2><p>Toque nas peças para colocar no carrinho.</p></div>
+    <div class="cabecalho"><h2>Estoque</h2><p>Toque na peça para pôr no carrinho; toque de novo para tirar. A quantidade você ajusta no carrinho.</p></div>
     <input id="busca" class="busca" type="search" placeholder="Buscar peça…">
     <div id="grade" class="grade"><p class="vazio">Carregando…</p></div>
     <button id="barra-carrinho" class="barra-carrinho" hidden></button>`;
@@ -256,7 +256,7 @@ async function telaEstoque() {
             <div class="foto">
               <img src="${esc(p.foto_url)}" alt="" loading="lazy">
               <span class="preco">${brl(p.preco)}</span>
-              ${noCarrinho ? `<span class="no-carrinho">🛒 ${noCarrinho}</span>` : ''}
+              ${noCarrinho ? `<span class="no-carrinho">✓ ${noCarrinho > 1 ? noCarrinho + ' no carrinho' : 'No carrinho'}</span>` : ''}
             </div>
             <strong>${esc(p.legenda)}</strong>
             <span class="estoque${p.quantidade <= 1 ? ' pouco' : ''}">${p.quantidade <= 1 ? 'Última peça!' : p.quantidade + ' em estoque'}</span>
@@ -273,16 +273,17 @@ async function telaEstoque() {
     const b = e.target.closest('.peca');
     if (!b) return;
     const p = data.find(x => x.id === b.dataset.id);
+    // toque marca / desmarca; a quantidade se ajusta no carrinho
     const it = carrinho.find(i => i.id === p.id);
     if (it) {
-      if (it.qtd >= p.quantidade) return aviso(`Só há ${p.quantidade} em estoque`, true);
-      it.qtd++;
+      carrinho = carrinho.filter(i => i !== it);
+      aviso('Tirado do carrinho');
     } else {
       carrinho.push({ id: p.id, legenda: p.legenda, preco: Number(p.preco), foto_url: p.foto_url, estoque: p.quantidade, qtd: 1 });
+      aviso('Adicionado ao carrinho 🛒');
     }
     salvarCarrinho();
     desenhar();
-    aviso('Adicionado ao carrinho 🛒');
   };
   $('#barra-carrinho').onclick = abrirCarrinho;
 }
